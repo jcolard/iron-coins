@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0B0D12" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="IronCoins" />
+  <meta name="description" content="Suivi sportif hors-ligne mobile-first : surcharge progressive, pièces animées, chrono 80s et statistiques." />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="./css/styles.css" />
+  <title>IronCoins — Suivi Sportif</title>
+</head>
+<body>
+  <!-- Fullscreen 60fps Canvas overlay for coins & celebration bursts -->
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <div class="app-shell">
+    <!-- Sticky Top Header: Brand + Coin Counter (left) & Persistent 80s Timer (right) -->
+    <header class="top-header">
+      <div class="header-left">
+        <div class="brand-mark" aria-label="IronCoins">
+          <span class="brand-title">IRON<span>COINS</span></span>
+        </div>
+        <div class="coin-pill" id="header-coin-pill" aria-live="polite" title="Pièces accumulées">
+          <span class="coin-emblem" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18">
+              <defs>
+                <linearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stop-color="#FFF0A6" />
+                  <stop offset="50%" stop-color="#F5B841" />
+                  <stop offset="100%" stop-color="#B97312" />
+                </linearGradient>
+              </defs>
+              <circle cx="12" cy="12" r="10.5" fill="url(#coinGrad)" stroke="#FFE89E" stroke-width="1.2" />
+              <circle cx="12" cy="12" r="7.2" fill="none" stroke="#995C0A" stroke-width="1.1" opacity="0.55" />
+              <path d="M12 7.2l1.2 2.8 3 .3-2.3 2 .7 3-2.6-1.5-2.6 1.5.7-3-2.3-2 3-.3z" fill="#FFF7D1" />
+            </svg>
+          </span>
+          <span class="coin-count" id="header-coin-count">0</span>
+        </div>
+      </div>
+
+      <!-- Persistent Compact 80s Rest Timer -->
+      <div class="timer-cluster" id="timer-cluster">
+        <button
+          type="button"
+          class="timer-pill"
+          id="timer-pill"
+          aria-label="Chrono repos 80 secondes. Appuyer pour lancer ou réinitialiser."
+        >
+          <svg class="timer-ring" viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
+            <circle class="timer-ring-track" cx="18" cy="18" r="15" />
+            <circle class="timer-ring-progress" id="timer-ring-progress" cx="18" cy="18" r="15" />
+          </svg>
+          <span class="timer-value" id="timer-value">80s</span>
+        </button>
+        <button
+          type="button"
+          class="timer-stop-btn"
+          id="timer-stop-btn"
+          aria-label="Arrêter le chrono"
+          hidden
+        >
+          <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
+            <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="main-content" id="main-content">
+      <!-- TAB 1: WORKOUT VIEW -->
+      <section class="tab-view active" id="view-workout" aria-label="Séance d'entraînement">
+        <!-- Day Selector Tabs -->
+        <nav class="day-tabs" id="day-tabs" aria-label="Jours d'entraînement"></nav>
+
+        <!-- Session Progress Banner -->
+        <div class="session-banner" id="session-banner">
+          <div class="session-banner-top">
+            <div>
+              <h1 class="session-day-title" id="session-day-title">Lundi</h1>
+              <p class="session-day-sub" id="session-day-sub">Haut du corps · Push / Pull A</p>
+            </div>
+            <div class="session-progress-badge" id="session-progress-badge">0 / 5</div>
+          </div>
+          <div class="session-progress-track" aria-hidden="true">
+            <div class="session-progress-fill" id="session-progress-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Exercise Cards List -->
+        <div class="exercises-list" id="exercises-list"></div>
+
+        <!-- Finish Session Footer CTA -->
+        <div class="finish-zone" id="finish-zone">
+          <button type="button" class="btn-finish" id="btn-finish-session" disabled>
+            <span class="btn-finish-icon" aria-hidden="true">★</span>
+            <span id="btn-finish-label">Complète les 5 exercices (0/5)</span>
+          </button>
+          <button type="button" class="btn-finish-partial" id="btn-finish-partial" hidden>
+            Enregistrer la séance partielle
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 2: STATS VIEW -->
+      <section class="tab-view" id="view-stats" aria-label="Statistiques et progression" hidden>
+        <div id="stats-root"></div>
+      </section>
+    </main>
+
+    <!-- Bottom Tab Navigation -->
+    <nav class="bottom-nav" aria-label="Navigation principale">
+      <button type="button" class="nav-item active" data-tab="workout" aria-current="page">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span>Séance</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="stats">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path d="M4 19h16M7 15l3.5-4.5 3.5 2.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+          <circle cx="19" cy="7" r="1.8" fill="currentColor" />
+        </svg>
+        <span>Stats</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Session Victory Modal -->
+  <div class="modal-backdrop" id="victory-modal" hidden role="dialog" aria-modal="true" aria-labelledby="victory-title">
+    <div class="modal-card">
+      <div class="victory-trophy" aria-hidden="true">🏆</div>
+      <h2 id="victory-title">Séance validée !</h2>
+      <p class="victory-sub" id="victory-sub">Super travail sur cette session.</p>
+      <div class="victory-grid" id="victory-grid"></div>
+      <button type="button" class="btn-victory-close" id="btn-victory-close">Continuer</button>
+    </div>
+  </div>
+
+  <!-- Subtle Toast Notification -->
+  <div class="toast" id="app-toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Hidden file input for JSON Backup Import -->
+  <input type="file" id="import-json-input" accept="application/json,.json" hidden />
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

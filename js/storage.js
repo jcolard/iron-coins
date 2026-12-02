@@ -294,16 +294,16 @@ export function computeGlobalStats(state) {
   };
 }
 
-export function exportBackupJSON(state) {
-  return JSON.stringify(
-    {
-      app: 'IronCoins',
-      exportedAt: new Date().toISOString(),
-      state
-    },
-    null,
-    2
-  );
+export function exportBackupJSON(state, goalsState = null) {
+  const payload = {
+    app: 'IronCoins',
+    exportedAt: new Date().toISOString(),
+    state
+  };
+  if (goalsState) {
+    payload.goals = goalsState;
+  }
+  return JSON.stringify(payload, null, 2);
 }
 
 export function importBackupJSON(rawText) {
@@ -319,5 +319,8 @@ export function importBackupJSON(rawText) {
     drafts: candidate.drafts && typeof candidate.drafts === 'object' ? candidate.drafts : {}
   };
   saveState(clean);
-  return clean;
+  return {
+    state: clean,
+    goals: parsed && parsed.goals ? parsed.goals : null
+  };
 }

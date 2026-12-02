@@ -15,6 +15,7 @@ import { getExerciseImageSrc, syncImagesToLocalStorage } from './imageCache.js';
 import { createFxEngine, vibrate } from './fx.js';
 import { initRestTimer } from './timer.js';
 import { renderStatsView } from './stats.js';
+import { createGoalsController } from './goals.js';
 
 // ============================================================================
 // App State & DOM Refs
@@ -38,7 +39,9 @@ const btnFinishSession = document.getElementById('btn-finish-session');
 const btnFinishLabel = document.getElementById('btn-finish-label');
 const btnFinishPartial = document.getElementById('btn-finish-partial');
 const viewWorkout = document.getElementById('view-workout');
+const viewGoals = document.getElementById('view-goals');
 const viewStats = document.getElementById('view-stats');
+const goalsRoot = document.getElementById('goals-root');
 const statsRoot = document.getElementById('stats-root');
 const victoryModal = document.getElementById('victory-modal');
 const victorySub = document.getElementById('victory-sub');
@@ -48,6 +51,22 @@ const toastEl = document.getElementById('app-toast');
 const importJsonInput = document.getElementById('import-json-input');
 
 const fx = createFxEngine(document.getElementById('fx-canvas'));
+
+const goalsController = createGoalsController({
+  rootEl: goalsRoot,
+  formModalEl: document.getElementById('goal-form-modal'),
+  manageModalEl: document.getElementById('goal-manage-modal'),
+  headerCoinPill,
+  fx,
+  onAdjustCoins: (delta, bump) => {
+    if (delta !== 0) {
+      state.coins = Math.max(0, state.coins + delta);
+      saveState(state);
+    }
+    updateHeaderCoins(bump);
+  },
+  onToast: (msg) => showToast(msg)
+});
 
 // ============================================================================
 // Helpers
@@ -529,7 +548,7 @@ function refreshStats() {
       refreshStats();
     },
     onExportJson: () => {
-      const json = exportBackupJSON(state);
+      const json = exportBackupJSON(state, goalsController.getState());
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -559,9 +578,14 @@ importJsonInput.addEventListener('change', async (e) => {
   if (!file) return;
   try {
     const text = await file.text();
-    state = importBackupJSON(text);
+    const restored = importBackupJSON(text);
+    state = restored.state;
+    if (restored.goals) {
+      goalsController.setState(restored.goals);
+    }
     updateHeaderCoins(false);
     renderWorkoutView();
+    if (activeTab === 'goals') goalsController.render();
     if (activeTab === 'stats') refreshStats();
     showToast('Sauvegarde importée avec succès ✓');
   } catch (err) {
@@ -586,15 +610,25 @@ document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
     });
 
     viewWorkout.hidden = tab !== 'workout';
+    viewGoals.hidden = tab !== 'goals';
     viewStats.hidden = tab !== 'stats';
 
     if (tab === 'stats') {
       refreshStats();
+    } else if (tab === 'goals') {
+      goalsController.render();
     } else {
       renderWorkoutView();
     }
     window.scrollTo({ top: 0, behavior: 'instant' });
   });
+});
+
+// Auto-refresh daily/weekly goal cycles if app stayed open past midnight / Monday
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && activeTab === 'goals') {
+    goalsController.render();
+  }
 });
 
 // ============================================================================

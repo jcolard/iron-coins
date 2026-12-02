@@ -109,19 +109,32 @@
         </div>
       </section>
 
-      <!-- TAB 2: STATS VIEW -->
+      <!-- TAB 2: PERSONAL GOALS VIEW (Isolated from sport except shared coins) -->
+      <section class="tab-view" id="view-goals" aria-label="Objectifs personnels" hidden>
+        <div id="goals-root"></div>
+      </section>
+
+      <!-- TAB 3: STATS VIEW -->
       <section class="tab-view" id="view-stats" aria-label="Statistiques et progression" hidden>
         <div id="stats-root"></div>
       </section>
     </main>
 
-    <!-- Bottom Tab Navigation -->
+    <!-- Bottom Tab Navigation (3 Tabs) -->
     <nav class="bottom-nav" aria-label="Navigation principale">
       <button type="button" class="nav-item active" data-tab="workout" aria-current="page">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span>Séance</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="goals">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+          <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+        </svg>
+        <span>Objectifs</span>
       </button>
       <button type="button" class="nav-item" data-tab="stats">
         <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
@@ -131,6 +144,74 @@
         <span>Stats</span>
       </button>
     </nav>
+  </div>
+
+  <!-- Goal Create / Edit Modal -->
+  <div class="modal-backdrop" id="goal-form-modal" hidden role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
+    <div class="modal-card modal-card-left">
+      <h2 id="goal-modal-title">Nouvel objectif</h2>
+      <form id="goal-form" class="goal-form" autocomplete="off">
+        <div class="form-field">
+          <label class="form-label" for="goal-title-input">Nom de l'objectif</label>
+          <input
+            type="text"
+            id="goal-title-input"
+            class="form-input"
+            placeholder="Ex : Lire 20 min, Boire 2L d'eau..."
+            maxlength="70"
+            required
+          />
+        </div>
+
+        <div class="form-field">
+          <span class="form-label">Répétition</span>
+          <div class="freq-toggle" role="group" aria-label="Fréquence de répétition">
+            <button type="button" class="freq-btn active" data-goal-freq="daily" aria-pressed="true">Chaque jour</button>
+            <button type="button" class="freq-btn" data-goal-freq="weekly" aria-pressed="false">Chaque semaine</button>
+          </div>
+        </div>
+
+        <div class="form-field">
+          <label class="form-label" for="goal-coins-input">Récompense (pièces d'or)</label>
+          <div class="coin-presets">
+            <button type="button" class="preset-chip" data-coin-preset="5">+5</button>
+            <button type="button" class="preset-chip active" data-coin-preset="10">+10</button>
+            <button type="button" class="preset-chip" data-coin-preset="25">+25</button>
+            <button type="button" class="preset-chip" data-coin-preset="50">+50</button>
+          </div>
+          <input
+            type="number"
+            id="goal-coins-input"
+            class="form-input form-input-mono"
+            min="1"
+            max="9999"
+            step="1"
+            value="10"
+            inputmode="numeric"
+            required
+          />
+        </div>
+
+        <div class="goal-form-actions">
+          <button type="button" class="btn-secondary" id="goal-form-cancel">Annuler</button>
+          <button type="submit" class="btn-victory-close" id="goal-form-submit">Ajouter</button>
+        </div>
+
+        <button type="button" class="btn-danger-ghost" id="goal-form-delete" hidden>Supprimer cet objectif</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Manage All Goals Modal -->
+  <div class="modal-backdrop" id="goal-manage-modal" hidden role="dialog" aria-modal="true" aria-labelledby="manage-modal-title">
+    <div class="modal-card modal-card-left modal-card-scroll">
+      <div class="manage-modal-header">
+        <h2 id="manage-modal-title">Gérer mes objectifs</h2>
+        <button type="button" class="btn-icon-sm" id="btn-manage-close" aria-label="Fermer">✕</button>
+      </div>
+      <div id="manage-goals-list" class="manage-goals-list"></div>
+      <button type="button" class="btn-victory-close" id="btn-manage-add-goal">+ Nouvel objectif</button>
+    </div>
   </div>
 
   <!-- Session Victory Modal -->

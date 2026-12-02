@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironcoins-shell-v2';
+const CACHE_NAME = 'ironcoins-shell-v3';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './js/imageCache.js',
   './js/fx.js',
   './js/timer.js',
+  './js/goals.js',
   './js/stats.js',
   './js/app.js',
   './assets/icons/icon-192.png',

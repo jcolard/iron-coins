@@ -119,6 +119,50 @@ class FxEngine {
   }
 
   /**
+   * Reward coin cascade when validating a personal goal (+X coins flying to the shared header counter).
+   */
+  spawnGoalRewardCoins(originEl, targetEl, coinAmount, onArrive) {
+    vibrate([22, 40, 45]);
+    const oRect = originEl.getBoundingClientRect();
+    const tRect = targetEl.getBoundingClientRect();
+    const sxBase = oRect.left + oRect.width * 0.5;
+    const syBase = oRect.top + oRect.height * 0.5;
+    const ex = tRect.left + 18;
+    const ey = tRect.top + tRect.height * 0.5;
+
+    const visualCoins = Math.min(10, Math.max(3, Math.ceil(coinAmount / 5)));
+    for (let i = 0; i < visualCoins; i++) {
+      const sx = sxBase + (Math.random() - 0.5) * 34;
+      const sy = syBase + (Math.random() - 0.5) * 18;
+      const cx = (sx + ex) * 0.5 + (Math.random() - 0.5) * 120;
+      const cy = Math.min(sy, ey) - 70 - Math.random() * 65;
+      this.flyingCoins.push({
+        sx, sy, cx, cy, ex, ey,
+        t: -i * 0.045,
+        duration: 0.52 + Math.random() * 0.14,
+        radius: 12.5,
+        spin: i * 0.9,
+        spinSpeed: 19,
+        onArrive: i === 0 || i === visualCoins - 1 ? onArrive : null
+      });
+    }
+
+    this.floatingTexts.push({
+      x: Math.min(this.width - 56, sxBase - 14),
+      y: syBase - 14,
+      vy: -54,
+      text: `+${coinAmount} ★`,
+      color: '#FFE28A',
+      fontSize: 17,
+      life: 0,
+      maxLife: 0.85
+    });
+
+    this.spawnSparks(sxBase, syBase, 16, ['#FFE28A', '#F5B841', '#4ADE80', '#FFFFFF']);
+    this.ensureRunning();
+  }
+
+  /**
    * Big celebratory burst around the exercise card when the 3 mandatory sets are completed!
    */
   spawnExerciseCompleteCelebration(cardEl, targetEl) {

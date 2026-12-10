@@ -163,6 +163,34 @@ class FxEngine {
   }
 
   /**
+   * Celebratory micro-burst when a set matches or surpasses the previous session's reps.
+   */
+  spawnThresholdReachedFx(originEl, mode) {
+    const isBeaten = mode === 'beaten';
+    vibrate(isBeaten ? [20, 35, 35] : [14, 28, 18]);
+    const rect = originEl.getBoundingClientRect();
+    const x = rect.left + rect.width * 0.5;
+    const y = rect.top + rect.height * 0.35;
+
+    const colors = isBeaten
+      ? ['#FFE28A', '#F5B841', '#FFFFFF']
+      : ['#4ADE80', '#22C55E', '#D1FAE5'];
+
+    this.spawnSparks(x, y, isBeaten ? 14 : 10, colors);
+    this.floatingTexts.push({
+      x: Math.min(this.width - 58, Math.max(58, x)),
+      y: y - 16,
+      vy: -52,
+      text: isBeaten ? 'DÉPASSÉ ★' : 'CIBLE ✓',
+      color: isBeaten ? '#FFE28A' : '#4ADE80',
+      fontSize: 14,
+      life: 0,
+      maxLife: 0.78
+    });
+    this.ensureRunning();
+  }
+
+  /**
    * Big celebratory burst around the exercise card when the 3 mandatory sets are completed!
    */
   spawnExerciseCompleteCelebration(cardEl, targetEl) {

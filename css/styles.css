@@ -605,6 +605,13 @@ button:focus-visible {
   color: var(--emerald-light);
 }
 
+.prev-delta.beaten {
+  background: rgba(245, 184, 65, 0.2);
+  border: 1px solid rgba(245, 184, 65, 0.42);
+  color: var(--gold-light);
+  box-shadow: 0 0 12px rgba(245, 184, 65, 0.22);
+}
+
 .prev-delta.neutral {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text-secondary);
@@ -618,15 +625,63 @@ button:focus-visible {
 }
 
 .set-row {
+  position: relative;
+  overflow: hidden;
   display: grid;
-  grid-template-columns: 58px 1fr 48px;
+  grid-template-columns: 62px 1fr 48px;
   align-items: center;
   gap: 8px;
   padding: 8px 10px;
   border-radius: 14px;
   background: var(--bg-elevated);
   border: 1px solid var(--border-subtle);
-  transition: background 0.2s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  transition: background 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+/* Subtle bottom fill bar tracking progress toward previous session's target */
+.set-target-bar {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(154, 163, 186, 0.42);
+  border-radius: 0 2px 0 0;
+  transition: width 0.24s cubic-bezier(0.22, 1, 0.36, 1), background 0.25s ease, box-shadow 0.25s ease;
+  pointer-events: none;
+}
+
+/* State: Target matched (reps === previous session) -> Luminous Emerald */
+.set-row.is-matched {
+  border-color: rgba(34, 197, 94, 0.48);
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.11), rgba(28, 33, 49, 0.94));
+  box-shadow: inset 3px 0 0 var(--emerald), 0 0 14px rgba(34, 197, 94, 0.12);
+}
+
+.set-row.is-matched .set-target-bar {
+  background: linear-gradient(90deg, #16A34A, var(--emerald-light));
+  box-shadow: 0 0 8px rgba(34, 197, 94, 0.5);
+}
+
+.set-row.is-matched .rep-value {
+  color: var(--emerald-light);
+  text-shadow: 0 0 12px rgba(74, 222, 128, 0.35);
+}
+
+/* State: Target surpassed (reps > previous session) -> Radiant Arcade Gold */
+.set-row.is-beaten {
+  border-color: rgba(245, 184, 65, 0.62);
+  background: linear-gradient(135deg, rgba(245, 184, 65, 0.15), rgba(28, 33, 49, 0.94));
+  box-shadow: inset 3px 0 0 var(--gold), 0 0 18px rgba(245, 184, 65, 0.2);
+}
+
+.set-row.is-beaten .set-target-bar {
+  background: linear-gradient(90deg, var(--gold-deep), var(--gold), var(--gold-light));
+  box-shadow: 0 0 10px rgba(245, 184, 65, 0.65);
+}
+
+.set-row.is-beaten .rep-value {
+  color: var(--gold-light);
+  text-shadow: 0 0 14px rgba(245, 184, 65, 0.5);
 }
 
 .set-row.is-bonus {
@@ -635,14 +690,22 @@ button:focus-visible {
 }
 
 .set-row.is-done {
-  background: linear-gradient(135deg, rgba(34, 197, 94, 0.11), rgba(28, 33, 49, 0.92));
-  border-color: rgba(34, 197, 94, 0.42);
+  background: linear-gradient(135deg, rgba(148, 163, 184, 0.1), rgba(28, 33, 49, 0.94));
+  border-color: rgba(148, 163, 184, 0.34);
   border-style: solid;
 }
 
+.set-row.is-matched.is-done {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.15), rgba(28, 33, 49, 0.92));
+  border-color: rgba(34, 197, 94, 0.56);
+  box-shadow: inset 3px 0 0 var(--emerald), 0 0 16px rgba(34, 197, 94, 0.18);
+}
+
+.set-row.is-beaten.is-done,
 .set-row.is-bonus.is-done {
-  background: linear-gradient(135deg, rgba(245, 184, 65, 0.13), rgba(28, 33, 49, 0.92));
-  border-color: rgba(245, 184, 65, 0.52);
+  background: linear-gradient(135deg, rgba(245, 184, 65, 0.18), rgba(28, 33, 49, 0.92));
+  border-color: rgba(245, 184, 65, 0.65);
+  box-shadow: inset 3px 0 0 var(--gold), 0 0 18px rgba(245, 184, 65, 0.24);
 }
 
 .set-row.flash-validate {
@@ -684,8 +747,14 @@ button:focus-visible {
   color: var(--text-muted);
 }
 
-.set-floor.beaten {
+.set-floor.matched {
   color: var(--emerald-light);
+  font-weight: 800;
+}
+
+.set-floor.beaten {
+  color: var(--gold-light);
+  font-weight: 800;
 }
 
 .btn-remove-bonus {
@@ -801,8 +870,13 @@ button:focus-visible {
   transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-.btn-check-set:active {
+.btn-check-set:not(:disabled):active {
   transform: scale(0.9);
+}
+
+.btn-check-set:disabled {
+  opacity: 0.26;
+  cursor: not-allowed;
 }
 
 .set-row.is-done .btn-check-set {

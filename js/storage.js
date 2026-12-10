@@ -57,18 +57,18 @@ export function getLastPerformance(state, exerciseId) {
 }
 
 /**
- * Returns the strict minimum reps required for a given exercise & set index (0..3).
- * First time ever = 1. Otherwise = previous session's reps on that exact set index (or 1 if set 4 wasn't done before).
+ * Returns the target reps from the previous session for a given exercise & set index (0..3),
+ * or null if no previous performance exists for that set.
  */
-export function getMinRepsForSet(state, exerciseId, setIndex) {
+export function getTargetRepsForSet(state, exerciseId, setIndex) {
   const last = getLastPerformance(state, exerciseId);
-  if (!last || setIndex >= last.sets.length) return 1;
+  if (!last || setIndex >= last.sets.length) return null;
   return Math.max(1, last.sets[setIndex]);
 }
 
 /**
- * Builds or reconciles a live draft for a workout day so every set strictly respects
- * the current progressive-overload floor.
+ * Builds or reconciles a live draft for a workout day.
+ * Every fresh set starts at 0 reps; users earn credits on every rep from 1 onward.
  */
 export function getOrCreateDayDraft(state, dayKey) {
   const day = getDayByKey(dayKey);
@@ -87,8 +87,8 @@ export function getOrCreateDayDraft(state, dayKey) {
   for (const exId of day.exercises) {
     const existing = draft.exercises[exId];
     if (!existing || !Array.isArray(existing.sets) || existing.sets.length < 3) {
-      const sets = [0, 1, 2].map((idx) => ({
-        reps: getMinRepsForSet(state, exId, idx),
+      const sets = [0, 1, 2].map(() => ({
+        reps: 0,
         done: false
       }));
       draft.exercises[exId] = {
@@ -96,10 +96,8 @@ export function getOrCreateDayDraft(state, dayKey) {
         completedAnimPlayed: false
       };
     } else {
-      // Enforce strict floor if a newer session raised the floor
-      existing.sets.forEach((s, idx) => {
-        const min = getMinRepsForSet(state, exId, idx);
-        if (s.reps < min) s.reps = min;
+      existing.sets.forEach((s) => {
+        s.reps = Math.max(0, Math.floor(Number(s.reps) || 0));
       });
     }
   }
@@ -136,7 +134,7 @@ export function finishDaySession(state, dayKey) {
     const exDraft = draft.exercises[exId];
     if (!exDraft) continue;
     const completedSets = exDraft.sets
-      .filter((s) => s.done)
+      .filter((s) => s.done && s.reps > 0)
       .map((s) => Math.max(1, Math.floor(s.reps)));
     if (completedSets.length === 0) continue;
 
@@ -172,7 +170,8 @@ export function finishDaySession(state, dayKey) {
   };
 
   state.sessions.push(session);
-  delete state.drafts[dayKey];
+  // Reset all workout drafts so every rep counter starts back at 0 after finishing a session
+  state.drafts = {};
   saveState(state);
 
   return {

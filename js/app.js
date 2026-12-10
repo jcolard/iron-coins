@@ -3,7 +3,7 @@ import {
   loadState,
   saveState,
   getLastPerformance,
-  getMinRepsForSet,
+  getTargetRepsForSet,
   getOrCreateDayDraft,
   isExerciseComplete,
   countCompletedExercises,
@@ -165,23 +165,38 @@ function updateSessionProgressUI() {
 // ============================================================================
 // Render Exercise Cards
 // ============================================================================
-function buildSetRowHtml(exId, setIdx, setObj, minReps, hasPrevHistory) {
+function buildSetRowHtml(exId, setIdx, setObj, targetReps) {
   const isBonus = setIdx === 3;
-  const delta = hasPrevHistory ? setObj.reps - minReps : 0;
-  const floorLabel = isBonus
-    ? (hasPrevHistory ? `min ${minReps}` : 'bonus')
-    : (hasPrevHistory
-        ? (delta > 0 ? `+${delta} vs ${minReps}` : `min ${minReps}`)
-        : 'min 1');
+  const hasTarget = targetReps !== null && targetReps > 0;
+  let thresholdClass = '';
+  let floorClass = '';
+  let floorLabel = isBonus ? 'bonus' : 'libre';
+  let progressPct = 0;
+
+  if (hasTarget) {
+    progressPct = Math.min(100, Math.round((setObj.reps / targetReps) * 100));
+    if (setObj.reps > targetReps) {
+      thresholdClass = 'is-beaten';
+      floorClass = 'beaten';
+      floorLabel = `+${setObj.reps - targetReps} ★`;
+    } else if (setObj.reps === targetReps) {
+      thresholdClass = 'is-matched';
+      floorClass = 'matched';
+      floorLabel = `= ${targetReps} ✓`;
+    } else {
+      floorLabel = `cible ${targetReps}`;
+    }
+  }
 
   return `
-    <div class="set-row ${isBonus ? 'is-bonus' : ''} ${setObj.done ? 'is-done' : ''}" data-set-idx="${setIdx}">
+    <div class="set-row ${isBonus ? 'is-bonus' : ''} ${setObj.done ? 'is-done' : ''} ${thresholdClass}" data-set-idx="${setIdx}">
+      ${hasTarget ? `<div class="set-target-bar" style="width: ${progressPct}%" aria-hidden="true"></div>` : ''}
       <div class="set-meta">
         <div class="set-label-row">
           <span class="set-label">${isBonus ? 'S4 ★' : `S${setIdx + 1}`}</span>
           ${isBonus ? `<button type="button" class="btn-remove-bonus" data-action="remove-set4" data-ex-id="${exId}" aria-label="Retirer la série 4">×</button>` : ''}
         </div>
-        <span class="set-floor ${delta > 0 ? 'beaten' : ''}">${floorLabel}</span>
+        <span class="set-floor ${floorClass}">${floorLabel}</span>
       </div>
 
       <div class="rep-stepper">
@@ -191,7 +206,7 @@ function buildSetRowHtml(exId, setIdx, setObj, minReps, hasPrevHistory) {
           data-action="dec-rep"
           data-ex-id="${exId}"
           data-set-idx="${setIdx}"
-          ${setObj.reps <= minReps ? 'disabled' : ''}
+          ${setObj.reps <= 0 ? 'disabled' : ''}
           aria-label="Retirer une répétition"
         >−</button>
 
@@ -216,6 +231,7 @@ function buildSetRowHtml(exId, setIdx, setObj, minReps, hasPrevHistory) {
         data-action="toggle-set"
         data-ex-id="${exId}"
         data-set-idx="${setIdx}"
+        ${setObj.reps <= 0 && !setObj.done ? 'disabled' : ''}
         aria-pressed="${setObj.done}"
         aria-label="${setObj.done ? 'Série validée' : 'Valider la série'}"
       >
@@ -244,8 +260,10 @@ function buildExerciseCardHtml(exId, orderIndex, draft) {
   if (lastPerf) {
     const diff = totalCurrentReps - lastPerf.total;
     const diffBadge = diff > 0
-      ? `<span class="prev-delta positive">+${diff} reps</span>`
-      : `<span class="prev-delta neutral">=${lastPerf.total}</span>`;
+      ? `<span class="prev-delta beaten">+${diff} ★</span>`
+      : diff === 0
+        ? `<span class="prev-delta positive">= ${lastPerf.total} ✓</span>`
+        : `<span class="prev-delta neutral">${totalCurrentReps} / ${lastPerf.total}</span>`;
     prevBarHtml = `
       <div class="exercise-prev-bar">
         <span>Dernière fois : <span class="prev-sets-values">${lastPerf.sets.join(' · ')}</span></span>
@@ -262,9 +280,8 @@ function buildExerciseCardHtml(exId, orderIndex, draft) {
   }
 
   const setsHtml = exDraft.sets.map((setObj, idx) => {
-    const minReps = getMinRepsForSet(state, exId, idx);
-    const hasPrev = Boolean(lastPerf && idx < lastPerf.sets.length);
-    return buildSetRowHtml(exId, idx, setObj, minReps, hasPrev);
+    const targetReps = getTargetRepsForSet(state, exId, idx);
+    return buildSetRowHtml(exId, idx, setObj, targetReps);
   }).join('');
 
   const addSet4Btn = exDraft.sets.length < 4
@@ -387,18 +404,34 @@ exercisesListEl.addEventListener('click', (e) => {
     draft.updatedAt = Date.now();
     saveState(state);
 
-    // Launch 3D flying gold coin right from the '+' button to the top coin badge!
+    // Every rep earns credits + flying coin animation, even below previous session's score
     fx.spawnRepCoin(btn, headerCoinPill, () => updateHeaderCoins(true));
-    refreshExerciseCard(exId, { popSetIdx: setIdx });
+
+    // Visual & FX milestone when matching or surpassing the previous session's rep count
+    const targetReps = getTargetRepsForSet(state, exId, setIdx);
+    let flashThreshold = null;
+    if (targetReps !== null) {
+      if (setObj.reps === targetReps) {
+        fx.spawnThresholdReachedFx(btn, 'matched');
+        flashThreshold = setIdx;
+      } else if (setObj.reps === targetReps + 1) {
+        fx.spawnThresholdReachedFx(btn, 'beaten');
+        flashThreshold = setIdx;
+      }
+    }
+
+    refreshExerciseCard(exId, { popSetIdx: setIdx, flashSetIdx: flashThreshold });
     return;
   }
 
   if (action === 'dec-rep') {
     const setObj = exDraft.sets[setIdx];
-    const minReps = getMinRepsForSet(state, exId, setIdx);
-    if (!setObj || setObj.reps <= minReps) return;
+    if (!setObj || setObj.reps <= 0) return;
     vibrate(8);
     setObj.reps -= 1;
+    if (setObj.reps === 0 && setObj.done) {
+      setObj.done = false;
+    }
     // Prevent coin farming when stepping back down
     state.coins = Math.max(0, state.coins - 1);
     draft.sessionCoinsEarned = Math.max(0, (draft.sessionCoinsEarned || 0) - 1);
@@ -413,6 +446,10 @@ exercisesListEl.addEventListener('click', (e) => {
   if (action === 'toggle-set') {
     const setObj = exDraft.sets[setIdx];
     if (!setObj) return;
+    if (!setObj.done && setObj.reps <= 0) {
+      showToast('Ajoute au moins 1 répétition pour valider la série.');
+      return;
+    }
     const wasComplete = isExerciseComplete(exDraft);
     setObj.done = !setObj.done;
     draft.updatedAt = Date.now();
@@ -457,8 +494,7 @@ exercisesListEl.addEventListener('click', (e) => {
   if (action === 'add-set4') {
     if (exDraft.sets.length >= 4) return;
     vibrate(14);
-    const minReps = getMinRepsForSet(state, exId, 3);
-    exDraft.sets.push({ reps: minReps, done: false });
+    exDraft.sets.push({ reps: 0, done: false });
     draft.updatedAt = Date.now();
     saveState(state);
     refreshExerciseCard(exId);

@@ -560,9 +560,13 @@ btnFinishSession.addEventListener('click', () => handleFinishSession(false));
 btnFinishPartial.addEventListener('click', () => handleFinishSession(true));
 btnVictoryClose.addEventListener('click', () => {
   victoryModal.hidden = true;
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 });
 victoryModal.addEventListener('click', (e) => {
-  if (e.target === victoryModal) victoryModal.hidden = true;
+  if (e.target === victoryModal) {
+    victoryModal.hidden = true;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 });
 
 // ============================================================================
@@ -677,13 +681,29 @@ function updateDomImagesForExercise(exId, dataUrl) {
 }
 
 function registerServiceWorker() {
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+  if (!('serviceWorker' in navigator)) return;
+
+  let refreshing = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (refreshing) return;
+    refreshing = true;
+    window.location.reload();
+  });
+
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (!document.hidden && navigator.onLine) {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch((err) => {
         console.warn('Service worker registration skipped:', err);
       });
-    });
-  }
+  });
 }
 
 // ============================================================================

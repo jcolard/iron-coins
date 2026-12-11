@@ -16,12 +16,31 @@ export function loadState() {
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
-    return {
+    const state = {
       version: 1,
+      zeroResetMigrated: Boolean(parsed.zeroResetMigrated),
       coins: Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {}
     };
+
+    // One-time cleanup of untouched legacy drafts pre-filled by pre-v4 versions
+    if (!state.zeroResetMigrated) {
+      for (const dayKey of Object.keys(state.drafts)) {
+        const draft = state.drafts[dayKey];
+        if (!draft || !draft.exercises) continue;
+        const hasAnyDoneSet = Object.values(draft.exercises).some(
+          (ex) => ex && Array.isArray(ex.sets) && ex.sets.some((s) => s && s.done)
+        );
+        if (!hasAnyDoneSet) {
+          delete state.drafts[dayKey];
+        }
+      }
+      state.zeroResetMigrated = true;
+      saveState(state);
+    }
+
+    return state;
   } catch (err) {
     console.warn('Failed reading state, resetting:', err);
     return defaultState();

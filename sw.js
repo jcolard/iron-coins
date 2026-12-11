@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironcoins-shell-v4';
+const CACHE_NAME = 'ironcoins-shell-v5';
 
 const APP_SHELL = [
   './',
@@ -30,10 +30,30 @@ const APP_SHELL = [
   './assets/exercises/brachialis-curl.webp'
 ];
 
+function isCodeAsset(pathname) {
+  return (
+    pathname.endsWith('/') ||
+    pathname.endsWith('.html') ||
+    pathname.endsWith('.js') ||
+    pathname.endsWith('.css') ||
+    pathname.endsWith('.json')
+  );
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map((url) =>
+            fetch(new Request(url, { cache: 'reload' }))
+              .then((resp) => {
+                if (resp && resp.ok) return cache.put(url, resp);
+              })
+              .catch(() => null)
+          )
+        )
+      )
       .then(() => self.skipWaiting())
   );
 });
@@ -48,37 +68,48 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Stale-While-Revalidate: instant offline-first serving + silent cache refresh when online
+// Network-First for HTML/CSS/JS (always fresh when online, instant cache fallback when offline)
+// Cache-First for immutable exercise images & icons
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(event.request).then((cached) => {
-        const networkPromise = fetch(event.request)
+  if (isCodeAsset(url.pathname) || event.request.mode === 'navigate') {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        fetch(event.request, { cache: 'no-cache' })
           .then((response) => {
             if (response && response.status === 200 && response.type === 'basic') {
               cache.put(event.request, response.clone());
             }
             return response;
           })
-          .catch(() => null);
+          .catch(() =>
+            cache.match(event.request).then((cached) => {
+              if (cached) return cached;
+              if (event.request.mode === 'navigate') return cache.match('./index.html');
+              return new Response('', { status: 503, statusText: 'Offline' });
+            })
+          )
+      )
+    );
+    return;
+  }
 
-        if (cached) {
-          event.waitUntil(networkPromise);
-          return cached;
-        }
-
-        return networkPromise.then((response) => {
-          if (response) return response;
-          if (event.request.mode === 'navigate') {
-            return cache.match('./index.html');
-          }
-          return new Response('', { status: 503, statusText: 'Offline' });
-        });
+  event.respondWith(
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request).then((cached) => {
+        if (cached) return cached;
+        return fetch(event.request)
+          .then((response) => {
+            if (response && response.status === 200 && response.type === 'basic') {
+              cache.put(event.request, response.clone());
+            }
+            return response;
+          })
+          .catch(() => new Response('', { status: 503, statusText: 'Offline' }));
       })
     )
   );

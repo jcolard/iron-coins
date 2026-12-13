@@ -2,24 +2,77 @@ import { EXERCISE_LIST, getDayByKey } from './data.js';
 
 const STATE_KEY = 'ironcoins_state_v1';
 
+export function getTodayIso(now = new Date()) {
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
 function defaultState() {
   return {
     version: 1,
+    zeroResetMigrated: true,
     coins: 0,
+    dailyCoins: {
+      date: getTodayIso(),
+      count: 0
+    },
+    exerciseNotes: {},
     sessions: [],
     drafts: {}
   };
 }
 
+/**
+ * Ensures state.dailyCoins matches today's local date; resets count to 0 at midnight.
+ * Returns true if a rollover/reset occurred.
+ */
+export function syncDailyCoins(state) {
+  const today = getTodayIso();
+  if (!state.dailyCoins || typeof state.dailyCoins !== 'object') {
+    state.dailyCoins = { date: today, count: 0 };
+    return true;
+  }
+  if (state.dailyCoins.date !== today) {
+    state.dailyCoins = { date: today, count: 0 };
+    return true;
+  }
+  state.dailyCoins.count = Number.isFinite(state.dailyCoins.count)
+    ? Math.max(0, Math.floor(state.dailyCoins.count))
+    : 0;
+  return false;
+}
+
 export function loadState() {
   try {
+    // Clean up legacy removed Goals feature storage if present
+    try {
+      localStorage.removeItem('ironcoins_goals_v1');
+    } catch {
+      // ignore
+    }
+
     const raw = localStorage.getItem(STATE_KEY);
     if (!raw) return defaultState();
     const parsed = JSON.parse(raw);
+    const today = getTodayIso();
+    const rawDaily = parsed.dailyCoins && typeof parsed.dailyCoins === 'object' ? parsed.dailyCoins : null;
+    const dailyCoins = rawDaily && rawDaily.date === today
+      ? { date: today, count: Number.isFinite(rawDaily.count) ? Math.max(0, Math.floor(rawDaily.count)) : 0 }
+      : { date: today, count: 0 };
+
+    const rawNotes = parsed.exerciseNotes && typeof parsed.exerciseNotes === 'object' ? parsed.exerciseNotes : {};
+    const exerciseNotes = {};
+    for (const [k, v] of Object.entries(rawNotes)) {
+      if (typeof v === 'string' && v.trim()) {
+        exerciseNotes[k] = v.trim().slice(0, 140);
+      }
+    }
+
     const state = {
       version: 1,
       zeroResetMigrated: Boolean(parsed.zeroResetMigrated),
       coins: Number.isFinite(parsed.coins) ? Math.max(0, Math.floor(parsed.coins)) : 0,
+      dailyCoins,
+      exerciseNotes,
       sessions: Array.isArray(parsed.sessions) ? parsed.sessions : [],
       drafts: parsed.drafts && typeof parsed.drafts === 'object' ? parsed.drafts : {}
     };
@@ -55,6 +108,24 @@ export function saveState(state) {
   }
 }
 
+export function getExerciseNote(state, exerciseId) {
+  if (!state.exerciseNotes || typeof state.exerciseNotes !== 'object') return '';
+  return state.exerciseNotes[exerciseId] || '';
+}
+
+export function setExerciseNote(state, exerciseId, text) {
+  if (!state.exerciseNotes || typeof state.exerciseNotes !== 'object') {
+    state.exerciseNotes = {};
+  }
+  const cleaned = String(text || '').trim().slice(0, 140);
+  if (cleaned) {
+    state.exerciseNotes[exerciseId] = cleaned;
+  } else {
+    delete state.exerciseNotes[exerciseId];
+  }
+  saveState(state);
+}
+
 /**
  * Returns the most recent saved performance for a given exercise across ALL days
  * (e.g. Thursday reads Monday's Tractions; Friday reads Tuesday's Vertical leg press).
@@ -87,7 +158,7 @@ export function getTargetRepsForSet(state, exerciseId, setIndex) {
 
 /**
  * Builds or reconciles a live draft for a workout day.
- * Every fresh set starts at 0 reps; users earn credits on every rep from 1 onward.
+ * Every fresh set starts at 0 reps; users earn 1 coin per rep from 1 onward.
  */
 export function getOrCreateDayDraft(state, dayKey) {
   const day = getDayByKey(dayKey);
@@ -139,11 +210,25 @@ export function countCompletedExercises(dayKey, draft) {
 }
 
 /**
- * Archives the active day draft into state.sessions, clears the draft, and returns a summary object.
+ * Determines whether an archived session is complete (all exercises of the day with >= 3 sets).
+ * Backwards-compatible with older sessions that didn't store `isComplete`.
  */
-export function finishDaySession(state, dayKey) {
+export function isSessionComplete(session) {
+  if (!session) return false;
+  if (typeof session.isComplete === 'boolean') return session.isComplete;
+  const day = getDayByKey(session.dayKey);
+  const exMap = session.exercises || {};
+  return day.exercises.every((exId) => Array.isArray(exMap[exId]) && exMap[exId].length >= 3);
+}
+
+/**
+ * Archives the active day draft into state.sessions, clears all drafts, and returns a summary object.
+ * Strict coin rule: 1 rep = 1 coin (no completion bonus).
+ */
+export function finishDaySession(state, dayKey, isPartial = false) {
   const day = getDayByKey(dayKey);
   const draft = getOrCreateDayDraft(state, dayKey);
+  const completedCount = countCompletedExercises(dayKey, draft);
   const exercisesPayload = {};
   let totalReps = 0;
   let totalDeltaVsPrev = 0;
@@ -177,13 +262,15 @@ export function finishDaySession(state, dayKey) {
   }
 
   const now = new Date();
-  const isoDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const isoDate = getTodayIso(now);
+  const isComplete = !isPartial && completedCount === day.exercises.length;
   const session = {
     id: `${now.toISOString()}_${Math.random().toString(36).slice(2, 6)}`,
     dayKey,
     date: isoDate,
     completedAt: now.getTime(),
-    coinsEarned: draft.sessionCoinsEarned || 0,
+    isComplete,
+    coinsEarned: totalReps,
     totalReps,
     exercises: exercisesPayload
   };
@@ -195,10 +282,11 @@ export function finishDaySession(state, dayKey) {
 
   return {
     session,
+    isComplete,
     totalReps,
     totalDeltaVsPrev,
     prCount,
-    coinsEarned: session.coinsEarned,
+    coinsEarned: totalReps,
     exerciseCount: Object.keys(exercisesPayload).length
   };
 }
@@ -312,14 +400,14 @@ export function computeGlobalStats(state) {
   };
 }
 
-export function exportBackupJSON(state, goalsState = null) {
+export function exportBackupJSON(state, journalEntries = null) {
   const payload = {
     app: 'IronCoins',
     exportedAt: new Date().toISOString(),
     state
   };
-  if (goalsState) {
-    payload.goals = goalsState;
+  if (Array.isArray(journalEntries)) {
+    payload.journal = journalEntries;
   }
   return JSON.stringify(payload, null, 2);
 }
@@ -330,15 +418,28 @@ export function importBackupJSON(rawText) {
   if (!candidate || !Array.isArray(candidate.sessions)) {
     throw new Error('Format de sauvegarde JSON invalide.');
   }
+  const today = getTodayIso();
+  const rawDaily = candidate.dailyCoins && typeof candidate.dailyCoins === 'object' ? candidate.dailyCoins : null;
+  const dailyCoins = rawDaily && rawDaily.date === today
+    ? { date: today, count: Number.isFinite(rawDaily.count) ? Math.max(0, Math.floor(rawDaily.count)) : 0 }
+    : { date: today, count: 0 };
+
+  const exerciseNotes = candidate.exerciseNotes && typeof candidate.exerciseNotes === 'object'
+    ? candidate.exerciseNotes
+    : {};
+
   const clean = {
     version: 1,
+    zeroResetMigrated: true,
     coins: Number.isFinite(candidate.coins) ? Math.max(0, Math.floor(candidate.coins)) : 0,
+    dailyCoins,
+    exerciseNotes,
     sessions: candidate.sessions,
     drafts: candidate.drafts && typeof candidate.drafts === 'object' ? candidate.drafts : {}
   };
   saveState(clean);
   return {
     state: clean,
-    goals: parsed && parsed.goals ? parsed.goals : null
+    journal: Array.isArray(parsed && parsed.journal) ? parsed.journal : null
   };
 }

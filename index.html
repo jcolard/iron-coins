@@ -7,7 +7,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="IronCoins" />
-  <meta name="description" content="Suivi sportif hors-ligne mobile-first : surcharge progressive, pièces animées, chrono 80s et statistiques." />
+  <meta name="description" content="Suivi sportif hors-ligne mobile-first : surcharge progressive, pièces animées, chrono 80s, calendrier et journal." />
 
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
@@ -20,15 +20,51 @@
   <canvas id="fx-canvas" aria-hidden="true"></canvas>
 
   <div class="app-shell">
-    <!-- Sticky Top Header: Brand + Coin Counter (left) & Persistent 80s Timer (right) -->
+    <!-- Sticky Top Header: Compact Logo + Daily Coins (tiered) + Total Coins (left) & Persistent 80s Timer (right) -->
     <header class="top-header">
       <div class="header-left">
-        <div class="brand-mark" aria-label="IronCoins">
-          <span class="brand-title">IRON<span>COINS</span></span>
+        <div class="brand-logo" aria-label="IronCoins" title="IronCoins">
+          <svg viewBox="0 0 36 36" width="32" height="32" aria-hidden="true">
+            <defs>
+              <linearGradient id="logoBgGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#22283A" />
+                <stop offset="100%" stop-color="#121520" />
+              </linearGradient>
+              <linearGradient id="logoGoldGrad" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FFF0A6" />
+                <stop offset="50%" stop-color="#F5B841" />
+                <stop offset="100%" stop-color="#B97312" />
+              </linearGradient>
+            </defs>
+            <rect x="1.2" y="1.2" width="33.6" height="33.6" rx="10" fill="url(#logoBgGrad)" stroke="url(#logoGoldGrad)" stroke-width="1.6" />
+            <!-- Minimalist barbell + coin core -->
+            <rect x="6.5" y="12" width="3.2" height="12" rx="1.6" fill="url(#logoGoldGrad)" />
+            <rect x="26.3" y="12" width="3.2" height="12" rx="1.6" fill="url(#logoGoldGrad)" />
+            <rect x="9.2" y="16.5" width="17.6" height="3" rx="1.5" fill="url(#logoGoldGrad)" />
+            <circle cx="18" cy="18" r="5.6" fill="#141722" stroke="url(#logoGoldGrad)" stroke-width="2" />
+            <path d="M18 14.5l.9 2.1 2.2.2-1.7 1.4.5 2.2-1.9-1.1-1.9 1.1.5-2.2-1.7-1.4 2.2-.2z" fill="#FFE89E" />
+          </svg>
         </div>
-        <div class="coin-pill" id="header-coin-pill" aria-live="polite" title="Pièces accumulées">
+
+        <!-- Ephemeral Daily Coins Counter with Motivation Tiers (15, 40, 65, 100+) -->
+        <button
+          type="button"
+          class="daily-pill tier-0"
+          id="header-daily-pill"
+          aria-live="polite"
+          title="Pièces gagnées aujourd'hui"
+        >
+          <span class="daily-tier-icon" id="header-daily-icon" aria-hidden="true">☀</span>
+          <span class="daily-count" id="header-daily-count">0</span>
+          <span class="daily-progress-track" aria-hidden="true">
+            <span class="daily-progress-fill" id="header-daily-fill" style="width: 0%"></span>
+          </span>
+        </button>
+
+        <!-- All-Time Total Coins Counter -->
+        <div class="coin-pill" id="header-coin-pill" aria-live="polite" title="Pièces totales accumulées">
           <span class="coin-emblem" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18">
+            <svg viewBox="0 0 24 24" width="16" height="16">
               <defs>
                 <linearGradient id="coinGrad" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stop-color="#FFF0A6" />
@@ -53,7 +89,7 @@
           id="timer-pill"
           aria-label="Chrono repos 80 secondes. Appuyer pour lancer ou réinitialiser."
         >
-          <svg class="timer-ring" viewBox="0 0 36 36" width="28" height="28" aria-hidden="true">
+          <svg class="timer-ring" viewBox="0 0 36 36" width="26" height="26" aria-hidden="true">
             <circle class="timer-ring-track" cx="18" cy="18" r="15" />
             <circle class="timer-ring-progress" id="timer-ring-progress" cx="18" cy="18" r="15" />
           </svg>
@@ -109,109 +145,52 @@
         </div>
       </section>
 
-      <!-- TAB 2: PERSONAL GOALS VIEW (Isolated from sport except shared coins) -->
-      <section class="tab-view" id="view-goals" aria-label="Objectifs personnels" hidden>
-        <div id="goals-root"></div>
+      <!-- TAB 2: CALENDAR VIEW -->
+      <section class="tab-view" id="view-calendar" aria-label="Calendrier des séances" hidden>
+        <div id="calendar-root"></div>
       </section>
 
-      <!-- TAB 3: STATS VIEW -->
+      <!-- TAB 3: JOURNAL VIEW -->
+      <section class="tab-view" id="view-journal" aria-label="Journal de suivi" hidden>
+        <div id="journal-root"></div>
+      </section>
+
+      <!-- TAB 4: STATS VIEW -->
       <section class="tab-view" id="view-stats" aria-label="Statistiques et progression" hidden>
         <div id="stats-root"></div>
       </section>
     </main>
 
-    <!-- Bottom Tab Navigation (3 Tabs) -->
+    <!-- Bottom Tab Navigation (4 Tabs) -->
     <nav class="bottom-nav" aria-label="Navigation principale">
       <button type="button" class="nav-item active" data-tab="workout" aria-current="page">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
           <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span>Séance</span>
       </button>
-      <button type="button" class="nav-item" data-tab="goals">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" />
-          <circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2" />
-          <circle cx="12" cy="12" r="1.4" fill="currentColor" />
+      <button type="button" class="nav-item" data-tab="calendar">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+          <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M8 3v4M16 3v4M3.5 10h17" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
-        <span>Objectifs</span>
+        <span>Calendrier</span>
+      </button>
+      <button type="button" class="nav-item" data-tab="journal">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+          <path d="M6 4.5h11a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+          <path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+        </svg>
+        <span>Journal</span>
       </button>
       <button type="button" class="nav-item" data-tab="stats">
-        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
           <path d="M4 19h16M7 15l3.5-4.5 3.5 2.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
           <circle cx="19" cy="7" r="1.8" fill="currentColor" />
         </svg>
         <span>Stats</span>
       </button>
     </nav>
-  </div>
-
-  <!-- Goal Create / Edit Modal -->
-  <div class="modal-backdrop" id="goal-form-modal" hidden role="dialog" aria-modal="true" aria-labelledby="goal-modal-title">
-    <div class="modal-card modal-card-left">
-      <h2 id="goal-modal-title">Nouvel objectif</h2>
-      <form id="goal-form" class="goal-form" autocomplete="off">
-        <div class="form-field">
-          <label class="form-label" for="goal-title-input">Nom de l'objectif</label>
-          <input
-            type="text"
-            id="goal-title-input"
-            class="form-input"
-            placeholder="Ex : Lire 20 min, Boire 2L d'eau..."
-            maxlength="70"
-            required
-          />
-        </div>
-
-        <div class="form-field">
-          <span class="form-label">Répétition</span>
-          <div class="freq-toggle" role="group" aria-label="Fréquence de répétition">
-            <button type="button" class="freq-btn active" data-goal-freq="daily" aria-pressed="true">Chaque jour</button>
-            <button type="button" class="freq-btn" data-goal-freq="weekly" aria-pressed="false">Chaque semaine</button>
-          </div>
-        </div>
-
-        <div class="form-field">
-          <label class="form-label" for="goal-coins-input">Récompense (pièces d'or)</label>
-          <div class="coin-presets">
-            <button type="button" class="preset-chip" data-coin-preset="5">+5</button>
-            <button type="button" class="preset-chip active" data-coin-preset="10">+10</button>
-            <button type="button" class="preset-chip" data-coin-preset="25">+25</button>
-            <button type="button" class="preset-chip" data-coin-preset="50">+50</button>
-          </div>
-          <input
-            type="number"
-            id="goal-coins-input"
-            class="form-input form-input-mono"
-            min="1"
-            max="9999"
-            step="1"
-            value="10"
-            inputmode="numeric"
-            required
-          />
-        </div>
-
-        <div class="goal-form-actions">
-          <button type="button" class="btn-secondary" id="goal-form-cancel">Annuler</button>
-          <button type="submit" class="btn-victory-close" id="goal-form-submit">Ajouter</button>
-        </div>
-
-        <button type="button" class="btn-danger-ghost" id="goal-form-delete" hidden>Supprimer cet objectif</button>
-      </form>
-    </div>
-  </div>
-
-  <!-- Manage All Goals Modal -->
-  <div class="modal-backdrop" id="goal-manage-modal" hidden role="dialog" aria-modal="true" aria-labelledby="manage-modal-title">
-    <div class="modal-card modal-card-left modal-card-scroll">
-      <div class="manage-modal-header">
-        <h2 id="manage-modal-title">Gérer mes objectifs</h2>
-        <button type="button" class="btn-icon-sm" id="btn-manage-close" aria-label="Fermer">✕</button>
-      </div>
-      <div id="manage-goals-list" class="manage-goals-list"></div>
-      <button type="button" class="btn-victory-close" id="btn-manage-add-goal">+ Nouvel objectif</button>
-    </div>
   </div>
 
   <!-- Session Victory Modal -->

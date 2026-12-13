@@ -1,7 +1,11 @@
 import { EXERCISES, PROGRAM_DAYS, getDayByKey, getDefaultDayKey } from './data.js';
 import {
+  getTodayIso,
   loadState,
   saveState,
+  syncDailyCoins,
+  getExerciseNote,
+  setExerciseNote,
   getLastPerformance,
   getTargetRepsForSet,
   getOrCreateDayDraft,
@@ -15,7 +19,36 @@ import { getExerciseImageSrc, syncImagesToLocalStorage } from './imageCache.js';
 import { createFxEngine, vibrate } from './fx.js';
 import { initRestTimer } from './timer.js';
 import { renderStatsView } from './stats.js';
-import { createGoalsController } from './goals.js';
+import { createCalendarController } from './calendar.js';
+import { createJournalController } from './journal.js';
+
+// ============================================================================
+// Daily Coin Motivation Tiers (15, 40, 65, 100+)
+// ============================================================================
+const DAILY_TIERS = [
+  { min: 100, className: 'tier-100', icon: '👑', label: 'PALIER 100+ 👑', name: 'Mythique', next: null, colors: ['#F472B6', '#FFE28A', '#F5B841', '#FFFFFF'] },
+  { min: 65,  className: 'tier-65',  icon: '★',  label: 'PALIER 65 ★',   name: 'Or',       next: 100,  colors: ['#FFE28A', '#F5B841', '#FFFFFF'] },
+  { min: 40,  className: 'tier-40',  icon: '🔥', label: 'PALIER 40 🔥',  name: 'Cyan',     next: 65,   colors: ['#38BDF8', '#7DD3FC', '#FFFFFF'] },
+  { min: 15,  className: 'tier-15',  icon: '⚡', label: 'PALIER 15 ⚡',  name: 'Émeraude', next: 40,   colors: ['#4ADE80', '#22C55E', '#D1FAE5'] },
+  { min: 0,   className: 'tier-0',   icon: '☀',  label: 'Démarrage',     name: 'Départ',   next: 15,   colors: ['#9AA3BA', '#FFFFFF'] }
+];
+const TIER_CLASS_NAMES = DAILY_TIERS.map((t) => t.className);
+
+function getDailyTier(count) {
+  for (const tier of DAILY_TIERS) {
+    if (count >= tier.min) return tier;
+  }
+  return DAILY_TIERS[DAILY_TIERS.length - 1];
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // ============================================================================
 // App State & DOM Refs
@@ -25,10 +58,16 @@ let activeTab = 'workout';
 let activeDayKey = getDefaultDayKey();
 let selectedStatsExerciseId = 'tractions';
 let selectedStatsPointIdx = null;
+let editingNoteExId = null;
 let toastTimer = null;
 
+const headerDailyPill = document.getElementById('header-daily-pill');
+const headerDailyIcon = document.getElementById('header-daily-icon');
+const headerDailyCount = document.getElementById('header-daily-count');
+const headerDailyFill = document.getElementById('header-daily-fill');
 const headerCoinPill = document.getElementById('header-coin-pill');
 const headerCoinCount = document.getElementById('header-coin-count');
+
 const dayTabsEl = document.getElementById('day-tabs');
 const sessionDayTitle = document.getElementById('session-day-title');
 const sessionDaySub = document.getElementById('session-day-sub');
@@ -38,11 +77,15 @@ const exercisesListEl = document.getElementById('exercises-list');
 const btnFinishSession = document.getElementById('btn-finish-session');
 const btnFinishLabel = document.getElementById('btn-finish-label');
 const btnFinishPartial = document.getElementById('btn-finish-partial');
+
 const viewWorkout = document.getElementById('view-workout');
-const viewGoals = document.getElementById('view-goals');
+const viewCalendar = document.getElementById('view-calendar');
+const viewJournal = document.getElementById('view-journal');
 const viewStats = document.getElementById('view-stats');
-const goalsRoot = document.getElementById('goals-root');
+const calendarRoot = document.getElementById('calendar-root');
+const journalRoot = document.getElementById('journal-root');
 const statsRoot = document.getElementById('stats-root');
+
 const victoryModal = document.getElementById('victory-modal');
 const victorySub = document.getElementById('victory-sub');
 const victoryGrid = document.getElementById('victory-grid');
@@ -52,19 +95,13 @@ const importJsonInput = document.getElementById('import-json-input');
 
 const fx = createFxEngine(document.getElementById('fx-canvas'));
 
-const goalsController = createGoalsController({
-  rootEl: goalsRoot,
-  formModalEl: document.getElementById('goal-form-modal'),
-  manageModalEl: document.getElementById('goal-manage-modal'),
-  headerCoinPill,
-  fx,
-  onAdjustCoins: (delta, bump) => {
-    if (delta !== 0) {
-      state.coins = Math.max(0, state.coins + delta);
-      saveState(state);
-    }
-    updateHeaderCoins(bump);
-  },
+const calendarController = createCalendarController({
+  rootEl: calendarRoot,
+  getState: () => state
+});
+
+const journalController = createJournalController({
+  rootEl: journalRoot,
   onToast: (msg) => showToast(msg)
 });
 
@@ -80,24 +117,57 @@ function showToast(msg, duration = 2600) {
   }, duration);
 }
 
+function triggerPillBump(el) {
+  if (!el) return;
+  el.classList.remove('bump');
+  void el.offsetWidth;
+  el.classList.add('bump');
+  clearTimeout(el._bumpTimer);
+  el._bumpTimer = setTimeout(() => {
+    el.classList.remove('bump');
+  }, 180);
+}
+
 function updateHeaderCoins(bump = false) {
+  if (syncDailyCoins(state)) {
+    saveState(state);
+  }
+  const dailyVal = state.dailyCoins.count;
+  const tier = getDailyTier(dailyVal);
+  const progressPct = tier.next === null
+    ? 100
+    : Math.min(100, Math.round(((dailyVal - tier.min) / (tier.next - tier.min)) * 100));
+
+  headerDailyCount.textContent = String(dailyVal);
+  headerDailyIcon.textContent = tier.icon;
+  headerDailyFill.style.width = `${progressPct}%`;
+  headerDailyPill.classList.remove(...TIER_CLASS_NAMES);
+  headerDailyPill.classList.add(tier.className);
+  headerDailyPill.setAttribute(
+    'aria-label',
+    `Pièces du jour : ${dailyVal}, palier ${tier.name}`
+  );
+
   headerCoinCount.textContent = String(state.coins);
+
   if (bump) {
-    headerCoinPill.classList.remove('bump');
-    // Force reflow for crisp repeated bounces
-    void headerCoinPill.offsetWidth;
-    headerCoinPill.classList.add('bump');
-    clearTimeout(headerCoinPill._bumpTimer);
-    headerCoinPill._bumpTimer = setTimeout(() => {
-      headerCoinPill.classList.remove('bump');
-    }, 180);
+    triggerPillBump(headerCoinPill);
+    triggerPillBump(headerDailyPill);
   }
 }
 
-function getTodayIso() {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-}
+headerDailyPill.addEventListener('click', () => {
+  vibrate(8);
+  syncDailyCoins(state);
+  const count = state.dailyCoins.count;
+  const tier = getDailyTier(count);
+  if (tier.next !== null) {
+    const remaining = tier.next - count;
+    showToast(`Jour : ${count} coins (${tier.name}) · Plus que ${remaining} avant le palier ${tier.next} !`, 3000);
+  } else {
+    showToast(`Jour : ${count} coins · Palier max 100+ atteint 👑`, 3000);
+  }
+});
 
 function wasDayDoneToday(dayKey) {
   const today = getTodayIso();
@@ -243,6 +313,45 @@ function buildSetRowHtml(exId, setIdx, setObj, targetReps) {
   `;
 }
 
+function buildExerciseNoteHtml(exId) {
+  const note = getExerciseNote(state, exId);
+  if (editingNoteExId === exId) {
+    return `
+      <div class="exercise-note-edit" data-note-editor="${exId}">
+        <input
+          type="text"
+          class="exercise-note-input"
+          data-note-input="${exId}"
+          value="${escapeHtml(note)}"
+          maxlength="140"
+          placeholder="Ex : 20 kg · siège 3 · prise neutre"
+          aria-label="Note pour cet exercice"
+        />
+        <button
+          type="button"
+          class="btn-note-save"
+          data-action="save-note"
+          data-ex-id="${exId}"
+          aria-label="Enregistrer la note"
+        >✓</button>
+      </div>
+    `;
+  }
+
+  return `
+    <button
+      type="button"
+      class="exercise-note-display ${note ? 'has-note' : ''}"
+      data-action="edit-note"
+      data-ex-id="${exId}"
+      aria-label="${note ? `Modifier la note : ${escapeHtml(note)}` : 'Ajouter une note'}"
+    >
+      <span class="exercise-note-text">${note ? escapeHtml(note) : '+ Ajouter une note (poids, réglage...)'}</span>
+      <span class="exercise-note-edit-icon" aria-hidden="true">✎</span>
+    </button>
+  `;
+}
+
 function buildExerciseCardHtml(exId, orderIndex, draft) {
   const ex = EXERCISES[exId];
   const exDraft = draft.exercises[exId];
@@ -307,6 +416,7 @@ function buildExerciseCardHtml(exId, orderIndex, draft) {
           <h2 class="exercise-name">${ex.name}</h2>
           <span class="exercise-muscle">${ex.muscle}</span>
         </div>
+        ${buildExerciseNoteHtml(exId)}
         ${prevBarHtml}
         <div class="sets-stack">${setsHtml}</div>
         ${addSet4Btn}
@@ -332,7 +442,7 @@ function renderWorkoutView() {
 /**
  * Targeted re-render of a single exercise card so scroll position stays rock solid.
  */
-function refreshExerciseCard(exId, { celebrate = false, popSetIdx = null, flashSetIdx = null } = {}) {
+function refreshExerciseCard(exId, { celebrate = false, popSetIdx = null, flashSetIdx = null, focusNote = false } = {}) {
   const day = getDayByKey(activeDayKey);
   const orderIndex = day.exercises.indexOf(exId);
   if (orderIndex === -1) return;
@@ -345,6 +455,14 @@ function refreshExerciseCard(exId, { celebrate = false, popSetIdx = null, flashS
   wrapper.innerHTML = buildExerciseCardHtml(exId, orderIndex, draft);
   const newCard = wrapper.firstElementChild;
   oldCard.replaceWith(newCard);
+
+  if (focusNote) {
+    const input = newCard.querySelector(`[data-note-input="${exId}"]`);
+    if (input) {
+      input.focus();
+      input.setSelectionRange(input.value.length, input.value.length);
+    }
+  }
 
   if (popSetIdx !== null) {
     const valEl = newCard.querySelector(`.set-row[data-set-idx="${popSetIdx}"] .rep-value`);
@@ -371,6 +489,12 @@ function refreshExerciseCard(exId, { celebrate = false, popSetIdx = null, flashS
   updateSessionProgressUI();
 }
 
+function commitExerciseNote(exId, value) {
+  setExerciseNote(state, exId, value);
+  editingNoteExId = null;
+  refreshExerciseCard(exId);
+}
+
 // ============================================================================
 // Workout Event Delegation
 // ============================================================================
@@ -380,8 +504,37 @@ dayTabsEl.addEventListener('click', (e) => {
   const nextDay = btn.getAttribute('data-day-key');
   if (nextDay === activeDayKey) return;
   vibrate(10);
+  editingNoteExId = null;
   activeDayKey = nextDay;
   renderWorkoutView();
+});
+
+exercisesListEl.addEventListener('keydown', (e) => {
+  const input = e.target.closest('[data-note-input]');
+  if (!input) return;
+  const exId = input.getAttribute('data-note-input');
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    vibrate(10);
+    commitExerciseNote(exId, input.value);
+  } else if (e.key === 'Escape') {
+    e.preventDefault();
+    editingNoteExId = null;
+    refreshExerciseCard(exId);
+  }
+});
+
+exercisesListEl.addEventListener('focusout', (e) => {
+  const input = e.target.closest('[data-note-input]');
+  if (!input) return;
+  const exId = input.getAttribute('data-note-input');
+  const nextFocus = e.relatedTarget;
+  if (nextFocus && nextFocus.matches(`[data-action="save-note"][data-ex-id="${exId}"]`)) {
+    return;
+  }
+  if (editingNoteExId === exId) {
+    commitExerciseNote(exId, input.value);
+  }
 });
 
 exercisesListEl.addEventListener('click', (e) => {
@@ -390,6 +543,25 @@ exercisesListEl.addEventListener('click', (e) => {
 
   const action = btn.getAttribute('data-action');
   const exId = btn.getAttribute('data-ex-id');
+
+  if (action === 'edit-note') {
+    vibrate(8);
+    const prevEditing = editingNoteExId;
+    editingNoteExId = exId;
+    if (prevEditing && prevEditing !== exId) {
+      refreshExerciseCard(prevEditing);
+    }
+    refreshExerciseCard(exId, { focusNote: true });
+    return;
+  }
+
+  if (action === 'save-note') {
+    vibrate(10);
+    const input = exercisesListEl.querySelector(`[data-note-input="${exId}"]`);
+    commitExerciseNote(exId, input ? input.value : '');
+    return;
+  }
+
   const setIdx = Number(btn.getAttribute('data-set-idx'));
   const draft = getOrCreateDayDraft(state, activeDayKey);
   const exDraft = draft.exercises[exId];
@@ -398,16 +570,30 @@ exercisesListEl.addEventListener('click', (e) => {
   if (action === 'inc-rep') {
     const setObj = exDraft.sets[setIdx];
     if (!setObj) return;
+
+    syncDailyCoins(state);
+    const prevDaily = state.dailyCoins.count;
     setObj.reps += 1;
+    // Strict rule: 1 rep = 1 coin (both daily & total)
     state.coins += 1;
+    state.dailyCoins.count += 1;
     draft.sessionCoinsEarned = (draft.sessionCoinsEarned || 0) + 1;
     draft.updatedAt = Date.now();
     saveState(state);
 
-    // Every rep earns credits + flying coin animation, even below previous session's score
+    // Every rep earns 1 coin + flying coin animation
     fx.spawnRepCoin(btn, headerCoinPill, () => updateHeaderCoins(true));
 
-    // Visual & FX milestone when matching or surpassing the previous session's rep count
+    // Check daily motivation tier milestone crossing (15, 40, 65, 100)
+    const newDaily = state.dailyCoins.count;
+    const prevTier = getDailyTier(prevDaily);
+    const newTier = getDailyTier(newDaily);
+    if (newTier.min > prevTier.min) {
+      fx.spawnDailyTierFx(headerDailyPill, newTier.label, newTier.colors);
+      showToast(`🎉 ${newTier.label} atteint aujourd'hui !`, 2600);
+    }
+
+    // Visual & FX milestone when matching or surpassing the previous session's rep count (no bonus coins)
     const targetReps = getTargetRepsForSet(state, exId, setIdx);
     let flashThreshold = null;
     if (targetReps !== null) {
@@ -428,12 +614,14 @@ exercisesListEl.addEventListener('click', (e) => {
     const setObj = exDraft.sets[setIdx];
     if (!setObj || setObj.reps <= 0) return;
     vibrate(8);
+    syncDailyCoins(state);
     setObj.reps -= 1;
     if (setObj.reps === 0 && setObj.done) {
       setObj.done = false;
     }
-    // Prevent coin farming when stepping back down
+    // Strict 1 rep = 1 coin (prevent coin farming on decrement)
     state.coins = Math.max(0, state.coins - 1);
+    state.dailyCoins.count = Math.max(0, state.dailyCoins.count - 1);
     draft.sessionCoinsEarned = Math.max(0, (draft.sessionCoinsEarned || 0) - 1);
     draft.updatedAt = Date.now();
     saveState(state);
@@ -457,33 +645,21 @@ exercisesListEl.addEventListener('click', (e) => {
     let triggerCompleteCelebration = false;
 
     if (setObj.done) {
-      // One-time coin reward when validating a set
-      if (!setObj.rewarded) {
-        setObj.rewarded = true;
-        const setBonus = 3;
-        state.coins += setBonus;
-        draft.sessionCoinsEarned = (draft.sessionCoinsEarned || 0) + setBonus;
-      }
-
+      // Visual & haptic celebrations ONLY (strict rule: 1 rep = 1 coin, zero completion bonus)
       const rowEl = btn.closest('.set-row') || btn;
       const isNowComplete = isExerciseComplete(exDraft);
 
       if (isNowComplete && !wasComplete && !exDraft.completedAnimPlayed) {
         exDraft.completedAnimPlayed = true;
-        state.coins += 10;
-        draft.sessionCoinsEarned = (draft.sessionCoinsEarned || 0) + 10;
         triggerCompleteCelebration = true;
       } else {
-        fx.spawnSetValidatedBurst(rowEl, headerCoinPill, 4, () => updateHeaderCoins(true));
+        fx.spawnSetValidatedBurst(rowEl, headerCoinPill, 4, null);
       }
     } else {
       vibrate(8);
     }
 
     saveState(state);
-    if (triggerCompleteCelebration) {
-      updateHeaderCoins(true);
-    }
     refreshExerciseCard(exId, {
       celebrate: triggerCompleteCelebration,
       flashSetIdx: setObj.done ? setIdx : null
@@ -504,7 +680,14 @@ exercisesListEl.addEventListener('click', (e) => {
   if (action === 'remove-set4') {
     if (exDraft.sets.length < 4) return;
     vibrate(10);
-    exDraft.sets.pop();
+    const removed = exDraft.sets.pop();
+    if (removed && removed.reps > 0) {
+      syncDailyCoins(state);
+      state.coins = Math.max(0, state.coins - removed.reps);
+      state.dailyCoins.count = Math.max(0, state.dailyCoins.count - removed.reps);
+      draft.sessionCoinsEarned = Math.max(0, (draft.sessionCoinsEarned || 0) - removed.reps);
+      updateHeaderCoins(false);
+    }
     draft.updatedAt = Date.now();
     saveState(state);
     refreshExerciseCard(exId);
@@ -520,7 +703,7 @@ function handleFinishSession(isPartial = false) {
     if (!ok) return;
   }
 
-  const summary = finishDaySession(state, activeDayKey);
+  const summary = finishDaySession(state, activeDayKey, isPartial);
   if (!summary) {
     showToast('Valide au moins une série avant d\'enregistrer.');
     return;
@@ -531,7 +714,8 @@ function handleFinishSession(isPartial = false) {
     ? `+${summary.totalDeltaVsPrev}`
     : `${summary.totalDeltaVsPrev}`;
 
-  victorySub.textContent = `${day.label} · ${summary.exerciseCount} exercice${summary.exerciseCount > 1 ? 's' : ''} enregistré${summary.exerciseCount > 1 ? 's' : ''}`;
+  const badgeTxt = summary.isComplete ? '🔥 Séance complète' : 'Séance partielle';
+  victorySub.textContent = `${day.label} · ${badgeTxt} (${summary.exerciseCount} exo${summary.exerciseCount > 1 ? 's' : ''})`;
   victoryGrid.innerHTML = `
     <div class="victory-stat">
       <div class="victory-stat-val">${summary.totalReps}</div>
@@ -543,7 +727,7 @@ function handleFinishSession(isPartial = false) {
     </div>
     <div class="victory-stat">
       <div class="victory-stat-val">+${summary.coinsEarned}</div>
-      <div class="victory-stat-lbl">Pièces gagnées</div>
+      <div class="victory-stat-lbl">Pièces (1/rep)</div>
     </div>
     <div class="victory-stat">
       <div class="victory-stat-val emerald">${summary.prCount}</div>
@@ -551,6 +735,7 @@ function handleFinishSession(isPartial = false) {
     </div>
   `;
 
+  editingNoteExId = null;
   victoryModal.hidden = false;
   fx.spawnSessionVictoryCelebration();
   renderWorkoutView();
@@ -588,7 +773,7 @@ function refreshStats() {
       refreshStats();
     },
     onExportJson: () => {
-      const json = exportBackupJSON(state, goalsController.getState());
+      const json = exportBackupJSON(state, journalController.getEntries());
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -620,12 +805,13 @@ importJsonInput.addEventListener('change', async (e) => {
     const text = await file.text();
     const restored = importBackupJSON(text);
     state = restored.state;
-    if (restored.goals) {
-      goalsController.setState(restored.goals);
+    if (restored.journal) {
+      journalController.setEntries(restored.journal);
     }
     updateHeaderCoins(false);
     renderWorkoutView();
-    if (activeTab === 'goals') goalsController.render();
+    if (activeTab === 'calendar') calendarController.render();
+    if (activeTab === 'journal') journalController.render();
     if (activeTab === 'stats') refreshStats();
     showToast('Sauvegarde importée avec succès ✓');
   } catch (err) {
@@ -634,7 +820,7 @@ importJsonInput.addEventListener('change', async (e) => {
 });
 
 // ============================================================================
-// Bottom Tab Switching
+// Bottom Tab Switching (4 Tabs: Séance · Calendrier · Journal · Stats)
 // ============================================================================
 document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -650,13 +836,16 @@ document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
     });
 
     viewWorkout.hidden = tab !== 'workout';
-    viewGoals.hidden = tab !== 'goals';
+    viewCalendar.hidden = tab !== 'calendar';
+    viewJournal.hidden = tab !== 'journal';
     viewStats.hidden = tab !== 'stats';
 
-    if (tab === 'stats') {
+    if (tab === 'calendar') {
+      calendarController.render();
+    } else if (tab === 'journal') {
+      journalController.render();
+    } else if (tab === 'stats') {
       refreshStats();
-    } else if (tab === 'goals') {
-      goalsController.render();
     } else {
       renderWorkoutView();
     }
@@ -664,10 +853,16 @@ document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
   });
 });
 
-// Auto-refresh daily/weekly goal cycles if app stayed open past midnight / Monday
+// Auto-reset ephemeral daily counter if app stayed open past midnight
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden && activeTab === 'goals') {
-    goalsController.render();
+  if (!document.hidden) {
+    if (syncDailyCoins(state)) {
+      saveState(state);
+      updateHeaderCoins(false);
+    }
+    if (activeTab === 'calendar') {
+      calendarController.render();
+    }
   }
 });
 

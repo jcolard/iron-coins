@@ -119,46 +119,25 @@ class FxEngine {
   }
 
   /**
-   * Reward coin cascade when validating a personal goal (+X coins flying to the shared header counter).
+   * Celebratory micro-burst when reaching a daily coin motivation tier (15, 40, 65, 100+).
    */
-  spawnGoalRewardCoins(originEl, targetEl, coinAmount, onArrive) {
-    vibrate([22, 40, 45]);
-    const oRect = originEl.getBoundingClientRect();
-    const tRect = targetEl.getBoundingClientRect();
-    const sxBase = oRect.left + oRect.width * 0.5;
-    const syBase = oRect.top + oRect.height * 0.5;
-    const ex = tRect.left + 18;
-    const ey = tRect.top + tRect.height * 0.5;
+  spawnDailyTierFx(targetEl, tierLabel, colors) {
+    vibrate([22, 40, 55]);
+    const rect = targetEl ? targetEl.getBoundingClientRect() : { left: this.width * 0.35, top: 32, width: 56, height: 32 };
+    const x = Math.min(this.width - 70, Math.max(70, rect.left + rect.width * 0.5));
+    const y = rect.top + rect.height + 10;
 
-    const visualCoins = Math.min(10, Math.max(3, Math.ceil(coinAmount / 5)));
-    for (let i = 0; i < visualCoins; i++) {
-      const sx = sxBase + (Math.random() - 0.5) * 34;
-      const sy = syBase + (Math.random() - 0.5) * 18;
-      const cx = (sx + ex) * 0.5 + (Math.random() - 0.5) * 120;
-      const cy = Math.min(sy, ey) - 70 - Math.random() * 65;
-      this.flyingCoins.push({
-        sx, sy, cx, cy, ex, ey,
-        t: -i * 0.045,
-        duration: 0.52 + Math.random() * 0.14,
-        radius: 12.5,
-        spin: i * 0.9,
-        spinSpeed: 19,
-        onArrive: i === 0 || i === visualCoins - 1 ? onArrive : null
-      });
-    }
-
+    this.spawnSparks(x, rect.top + rect.height * 0.5, 18, colors);
     this.floatingTexts.push({
-      x: Math.min(this.width - 56, sxBase - 14),
-      y: syBase - 14,
-      vy: -54,
-      text: `+${coinAmount} ★`,
-      color: '#FFE28A',
-      fontSize: 17,
+      x,
+      y: y + 16,
+      vy: 22,
+      text: tierLabel,
+      color: colors[0] || '#FFE28A',
+      fontSize: 15,
       life: 0,
-      maxLife: 0.85
+      maxLife: 1.05
     });
-
-    this.spawnSparks(sxBase, syBase, 16, ['#FFE28A', '#F5B841', '#4ADE80', '#FFFFFF']);
     this.ensureRunning();
   }
 

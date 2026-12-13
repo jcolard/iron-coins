@@ -291,7 +291,7 @@ export function renderStatsView({
       <div class="panel-card">
         <div class="panel-title-row">
           <h2 class="panel-title">Mode Hors-Ligne & Sauvegarde</h2>
-          <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted)">v1.5</span>
+          <span style="font-family:var(--font-mono);font-size:0.72rem;color:var(--text-muted)">v2.0</span>
         </div>
         <div class="cache-status-row ${cacheStatus.isComplete ? '' : 'syncing'}">
           <span>

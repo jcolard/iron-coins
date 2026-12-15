@@ -416,6 +416,7 @@ function buildExerciseCardHtml(exId, orderIndex, draft) {
           <h2 class="exercise-name">${ex.name}</h2>
           <span class="exercise-muscle">${ex.muscle}</span>
         </div>
+        ${ex.repRange ? `<div class="exercise-rep-hint">Recommandé : <span>${ex.repRange}</span></div>` : ''}
         ${buildExerciseNoteHtml(exId)}
         ${prevBarHtml}
         <div class="sets-stack">${setsHtml}</div>

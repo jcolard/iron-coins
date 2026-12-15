@@ -674,6 +674,19 @@ button:focus-visible {
   white-space: nowrap;
 }
 
+.exercise-rep-hint {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.exercise-rep-hint span {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  font-weight: 700;
+}
+
 .exercise-prev-bar {
   display: flex;
   align-items: center;

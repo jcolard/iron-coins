@@ -145,7 +145,12 @@
         </div>
       </section>
 
-      <!-- TAB 2: CALENDAR VIEW -->
+      <!-- TAB 2: ROUTINE VIEW (Gainage & Mobilité - Cloisonnée) -->
+      <section class="tab-view" id="view-routine" aria-label="Routine gainage et mobilité" hidden>
+        <div id="routine-root"></div>
+      </section>
+
+      <!-- TAB 3: CALENDAR VIEW -->
       <section class="tab-view" id="view-calendar" aria-label="Calendrier des séances" hidden>
         <div id="calendar-root"></div>
       </section>
@@ -161,30 +166,37 @@
       </section>
     </main>
 
-    <!-- Bottom Tab Navigation (4 Tabs) -->
+    <!-- Bottom Tab Navigation (5 Tabs) -->
     <nav class="bottom-nav" aria-label="Navigation principale">
       <button type="button" class="nav-item active" data-tab="workout" aria-current="page">
-        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path d="M6.5 6.5v11M17.5 6.5v11M3.5 9v6M20.5 9v6M6.5 12h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span>Séance</span>
       </button>
+      <button type="button" class="nav-item" data-tab="routine">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+          <circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2" />
+          <path d="M8.5 12.5l2.3 2.3 4.8-5.1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+        <span>Routine</span>
+      </button>
       <button type="button" class="nav-item" data-tab="calendar">
-        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2" />
           <path d="M8 3v4M16 3v4M3.5 10h17" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span>Calendrier</span>
       </button>
       <button type="button" class="nav-item" data-tab="journal">
-        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path d="M6 4.5h11a2 2 0 0 1 2 2v13a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2v-12a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
           <path d="M8.5 9.5h7M8.5 13.5h7M8.5 17h4.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
         <span>Journal</span>
       </button>
       <button type="button" class="nav-item" data-tab="stats">
-        <svg viewBox="0 0 24 24" width="21" height="21" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
           <path d="M4 19h16M7 15l3.5-4.5 3.5 2.5L19 7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none" />
           <circle cx="19" cy="7" r="1.8" fill="currentColor" />
         </svg>

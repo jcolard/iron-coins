@@ -2,6 +2,17 @@ import { EXERCISE_LIST } from './data.js';
 
 const IMG_KEY_PREFIX = 'ironcoins_img_v1_';
 
+const ROUTINE_IMAGE_LIST = [
+  { id: 'routine_plank', image: './assets/routine/plank.webp' },
+  { id: 'routine_side-plank', image: './assets/routine/side-plank.webp' },
+  { id: 'routine_dead-bug', image: './assets/routine/dead-bug.webp' },
+  { id: 'routine_hip-flexor-lunge', image: './assets/routine/hip-flexor-lunge.webp' },
+  { id: 'routine_hip-mobility', image: './assets/routine/hip-mobility.webp' },
+  { id: 'routine_thoracic-opener', image: './assets/routine/thoracic-opener.webp' }
+];
+
+const ALL_IMAGE_LIST = [...EXERCISE_LIST, ...ROUTINE_IMAGE_LIST];
+
 function blobToDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -26,7 +37,7 @@ export function getExerciseImageSrc(exercise) {
 export function getImageCacheStatus() {
   let cachedCount = 0;
   let totalBytes = 0;
-  for (const ex of EXERCISE_LIST) {
+  for (const ex of ALL_IMAGE_LIST) {
     const val = getCachedImageDataUrl(ex.id);
     if (val && val.startsWith('data:')) {
       cachedCount += 1;
@@ -35,8 +46,8 @@ export function getImageCacheStatus() {
   }
   return {
     cachedCount,
-    totalCount: EXERCISE_LIST.length,
-    isComplete: cachedCount === EXERCISE_LIST.length,
+    totalCount: ALL_IMAGE_LIST.length,
+    isComplete: cachedCount === ALL_IMAGE_LIST.length,
     approxKB: Math.round(totalBytes / 1024)
   };
 }
@@ -46,7 +57,7 @@ export function getImageCacheStatus() {
  * as Data URLs so all subsequent sessions work 100% offline from localStorage.
  */
 export async function syncImagesToLocalStorage(onProgress) {
-  const tasks = EXERCISE_LIST.map(async (ex) => {
+  const tasks = ALL_IMAGE_LIST.map(async (ex) => {
     const existing = getCachedImageDataUrl(ex.id);
     if (existing && existing.startsWith('data:')) {
       return true;

@@ -400,7 +400,7 @@ export function computeGlobalStats(state) {
   };
 }
 
-export function exportBackupJSON(state, journalEntries = null) {
+export function exportBackupJSON(state, journalEntries = null, routineState = null) {
   const payload = {
     app: 'IronCoins',
     exportedAt: new Date().toISOString(),
@@ -408,6 +408,9 @@ export function exportBackupJSON(state, journalEntries = null) {
   };
   if (Array.isArray(journalEntries)) {
     payload.journal = journalEntries;
+  }
+  if (routineState && typeof routineState === 'object') {
+    payload.routine = routineState;
   }
   return JSON.stringify(payload, null, 2);
 }
@@ -440,6 +443,7 @@ export function importBackupJSON(rawText) {
   saveState(clean);
   return {
     state: clean,
-    journal: Array.isArray(parsed && parsed.journal) ? parsed.journal : null
+    journal: Array.isArray(parsed && parsed.journal) ? parsed.journal : null,
+    routine: parsed && parsed.routine && typeof parsed.routine === 'object' ? parsed.routine : null
   };
 }

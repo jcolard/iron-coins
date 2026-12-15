@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ironcoins-shell-v7';
+const CACHE_NAME = 'ironcoins-shell-v8';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './js/imageCache.js',
   './js/fx.js',
   './js/timer.js',
+  './js/routine.js',
   './js/calendar.js',
   './js/journal.js',
   './js/stats.js',
@@ -28,7 +29,13 @@ const APP_SHELL = [
   './assets/exercises/hip-thrust.webp',
   './assets/exercises/face-pull.webp',
   './assets/exercises/cable-overhead-extension.webp',
-  './assets/exercises/brachialis-curl.webp'
+  './assets/exercises/brachialis-curl.webp',
+  './assets/routine/plank.webp',
+  './assets/routine/side-plank.webp',
+  './assets/routine/dead-bug.webp',
+  './assets/routine/hip-flexor-lunge.webp',
+  './assets/routine/hip-mobility.webp',
+  './assets/routine/thoracic-opener.webp'
 ];
 
 function isCodeAsset(pathname) {

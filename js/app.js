@@ -21,6 +21,7 @@ import { initRestTimer } from './timer.js';
 import { renderStatsView } from './stats.js';
 import { createCalendarController } from './calendar.js';
 import { createJournalController } from './journal.js';
+import { createRoutineController } from './routine.js';
 
 // ============================================================================
 // Daily Coin Motivation Tiers (15, 40, 65, 100+)
@@ -79,9 +80,11 @@ const btnFinishLabel = document.getElementById('btn-finish-label');
 const btnFinishPartial = document.getElementById('btn-finish-partial');
 
 const viewWorkout = document.getElementById('view-workout');
+const viewRoutine = document.getElementById('view-routine');
 const viewCalendar = document.getElementById('view-calendar');
 const viewJournal = document.getElementById('view-journal');
 const viewStats = document.getElementById('view-stats');
+const routineRoot = document.getElementById('routine-root');
 const calendarRoot = document.getElementById('calendar-root');
 const journalRoot = document.getElementById('journal-root');
 const statsRoot = document.getElementById('stats-root');
@@ -94,6 +97,24 @@ const toastEl = document.getElementById('app-toast');
 const importJsonInput = document.getElementById('import-json-input');
 
 const fx = createFxEngine(document.getElementById('fx-canvas'));
+
+const routineController = createRoutineController({
+  rootEl: routineRoot,
+  onCelebrate: (kind, rect) => {
+    if (kind === 'week') {
+      fx.spawnSessionVictoryCelebration();
+    } else if (rect) {
+      fx.spawnSparks(
+        rect.left + rect.width * 0.5,
+        rect.top + rect.height * 0.5,
+        24,
+        ['#38BDF8', '#4ADE80', '#22C55E', '#FFFFFF']
+      );
+      fx.ensureRunning();
+    }
+  },
+  onToast: (msg, dur) => showToast(msg, dur)
+});
 
 const calendarController = createCalendarController({
   rootEl: calendarRoot,
@@ -774,7 +795,7 @@ function refreshStats() {
       refreshStats();
     },
     onExportJson: () => {
-      const json = exportBackupJSON(state, journalController.getEntries());
+      const json = exportBackupJSON(state, journalController.getEntries(), routineController.getState());
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -794,7 +815,7 @@ function refreshStats() {
       showToast('Synchronisation des images...');
       const status = await syncImagesToLocalStorage(updateDomImagesForExercise);
       refreshStats();
-      showToast(status.isComplete ? '12/12 images en cache local ✓' : `${status.cachedCount}/12 en cache`);
+      showToast(status.isComplete ? `${status.totalCount}/${status.totalCount} images en cache local ✓` : `${status.cachedCount}/${status.totalCount} en cache`);
     }
   });
 }
@@ -809,8 +830,12 @@ importJsonInput.addEventListener('change', async (e) => {
     if (restored.journal) {
       journalController.setEntries(restored.journal);
     }
+    if (restored.routine) {
+      routineController.setState(restored.routine);
+    }
     updateHeaderCoins(false);
     renderWorkoutView();
+    if (activeTab === 'routine') routineController.render();
     if (activeTab === 'calendar') calendarController.render();
     if (activeTab === 'journal') journalController.render();
     if (activeTab === 'stats') refreshStats();
@@ -837,11 +862,14 @@ document.querySelectorAll('.nav-item[data-tab]').forEach((btn) => {
     });
 
     viewWorkout.hidden = tab !== 'workout';
+    viewRoutine.hidden = tab !== 'routine';
     viewCalendar.hidden = tab !== 'calendar';
     viewJournal.hidden = tab !== 'journal';
     viewStats.hidden = tab !== 'stats';
 
-    if (tab === 'calendar') {
+    if (tab === 'routine') {
+      routineController.render();
+    } else if (tab === 'calendar') {
       calendarController.render();
     } else if (tab === 'journal') {
       journalController.render();
@@ -860,6 +888,9 @@ document.addEventListener('visibilitychange', () => {
     if (syncDailyCoins(state)) {
       saveState(state);
       updateHeaderCoins(false);
+    }
+    if (activeTab === 'routine') {
+      routineController.render();
     }
     if (activeTab === 'calendar') {
       calendarController.render();
